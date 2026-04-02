@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MSISDN to IMEI | Teletalk</title>
+    <link rel="shortcut icon" href="/static/teletalk.png" type="image/x-icon">
+    <style>
+        :root {
+            --primary-color: #71bd44;
+            --secondary-color: #5fae3a;
+            --bg-color: #f0f2f5;
+            --text-color: #333;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+        }
+
+        .main-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 10px;
+        }
+
+        .container {
+            background-color: #fff;
+            width: 100%;
+            max-width: 500px;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+
+        .header { text-align: center; margin-bottom: 30px; }
+        .header img { max-width: 80px; }
+        .header h1 { font-size: 24px; color: #444; margin: 0; }
+
+        form { display: flex; flex-direction: column; }
+        label { margin-bottom: 8px; font-weight: 600; font-size: 14px; color: #666; }
+
+        /* Number input with arrows enabled */
+        input[type="number"] {
+            padding: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 15px;
+            outline: none;
+            /* Browser default showing arrows */
+            appearance: auto !important; 
+            -moz-appearance: number-input;
+            -webkit-appearance: number-input;
+        }
+
+        input[type="date"] {
+            padding: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 15px;
+        }
+
+        #msisdn_batch_file { display: none; }
+
+        .file-upload-label {
+            background-color: #f8f9fa;
+            color: #495057;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            border: 2px dashed #ccc;
+            margin-bottom: 20px;
+            display: block;
+        }
+
+        input[type="submit"], .download-btn {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: 0.3s;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        input[type="submit"]:hover, .download-btn:hover {
+            background-color: var(--secondary-color);
+        }
+
+        /* Download Button Container */
+        #download-area {
+            width: 98%;
+            max-width: 1400px;
+            margin-top: 20px;
+            display: none; /* Hidden by default */
+        }
+
+        .table-container {
+            width: 98%;
+            max-width: 1400px;
+            margin-top: 10px;
+            overflow-x: auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.05);
+        }
+
+        table { width: 100%; border-collapse: collapse; min-width: 800px; }
+        th { background-color: var(--primary-color); color: white; padding: 15px; text-align: left; }
+        td { padding: 12px 15px; border-bottom: 1px solid #eee; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div class="main-wrapper">
+    <div class="container">
+        <div class="header">
+            <img src="/static/teletalk.png" alt="Logo">
+            <h1>MSISDN to IMEI</h1>
+        </div>
+
+        <form onsubmit="submitForm(); return false;">
+            <label for="MSISDN">Enter MSISDN:</label>
+            <input type="number" id="MSISDN" name="MSISDN" placeholder="88015...">
+            
+            <label>Or Upload MSISDN Batch File (.txt file)</label>
+            <label for="msisdn_batch_file" class="file-upload-label" id="file-label">
+                📁 Click to upload
+            </label>
+            <input type="file" id="msisdn_batch_file" accept=".txt" onchange="toggleMsisdnField()">
+            
+            <div style="display: flex; gap: 15px;">
+                <div style="flex: 1;">
+                    <label>Start Date:</label>
+                    <input type="date" id="start" required style="width: 100%; box-sizing: border-box;">
+                </div>
+                <div style="flex: 1;">
+                    <label>End Date:</label>
+                    <input type="date" id="end" required style="width: 100%; box-sizing: border-box;">
+                </div>
+            </div>
+            
+            <input type="submit" value="Submit">
+        </form>
+    </div>
+
+    <div id="download-area">
+        <button onclick="downloadCSV()" class="download-btn">Download CSV</button>
+    </div>
+
+    <div id="result" class="table-container"></div>
+</div>
+
+<script>
+let currentData = []; // Store data for CSV download
+
+async function submitForm() {
+    const msisdn = document.getElementById("MSISDN").value;
+    const start_date = document.getElementById("start").value;
+    const end_date = document.getElementById("end").value;
+    const resultDiv = document.getElementById("result");
+    const downloadArea = document.getElementById("download-area");
+
+    resultDiv.innerHTML = "<p style='text-align:center; padding: 20px;'>Searching...</p>";
+    downloadArea.style.display = "none";
+
+    try {
+        const response = await fetch("/api/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-api-key": "your-secret-key" },
+            body: JSON.stringify({ msisdn: msisdn ? [msisdn] : [], start_date, end_date })
+        });
+
+        const data = await response.json();
+        currentData = data.data || [];
+
+        if (currentData.length === 0) {
+            resultDiv.innerHTML = "<p style='text-align:center; padding: 20px;'>No records found.</p>";
+            return;
+        }
+
+        // Show Download Button
+        downloadArea.style.display = "block";
+
+        // Build Table
+        let html = "<table><thead><tr>";
+        Object.keys(currentData[0]).forEach(key => html += `<th>${key.toUpperCase()}</th>`);
+        html += "</tr></thead><tbody>";
+        currentData.forEach(row => {
+            html += "<tr>";
+            Object.values(row).forEach(val => html += `<td>${val ?? ""}</td>`);
+            html += "</tr>";
+        });
+        html += "</tbody></table>";
+        resultDiv.innerHTML = html;
+
+    } catch (error) {
+        resultDiv.innerHTML = "<p style='color:red; text-align:center;'>Error loading data.</p>";
+    }
+}
+
+
+
+function downloadCSV() {
+    if (currentData.length === 0) return;
+
+    const msisdn = document.getElementById("MSISDN").value || "batch";
+    const start_date = document.getElementById("start").value;
+    const end_date = document.getElementById("end").value;
+
+    const headers = Object.keys(currentData[0]).join(",");
+    const rows = currentData.map(row => Object.values(row).join(","));
+    const csvContent = "data:text/csv;charset=utf-8," + [headers, ...rows].join("\n");
+
+    const encodedUri = encodeURI(csvContent);
+    const filename = `${msisdn}_${start_date}_${end_date}.csv`;
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+
+function toggleMsisdnField() {
+    const msisdnField = document.getElementById('MSISDN');
+    const fileInput = document.getElementById('msisdn_batch_file');
+    const fileLabel = document.getElementById('file-label');
+
+    if (fileInput.files.length > 0) {
+        msisdnField.disabled = true;
+        msisdnField.style.backgroundColor = "#eee";
+        fileLabel.innerHTML = `✅ ${fileInput.files[0].name}`;
+    } else {
+        msisdnField.disabled = false;
+        msisdnField.style.backgroundColor = "white";
+        fileLabel.innerHTML = "📁 Click to upload";
+    }
+}
+</script>
+
+</body>
+</html>
